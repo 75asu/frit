@@ -14,7 +14,7 @@ ONVM = set -a; [ -f .env ] && . ./.env; set +a; \
 
 .PHONY: help up down ssh status inventory vm-start connect gpu k3s bootstrap cluster teardown \
         kubeconfig tunnel tunnel-gitea grafana grafana-pass prometheus webui unseal kubectl kube-install kube-uninstall sync run metrics chaos chaos-memory chaos-load clean diagram og-image \
-        use-t4 use-l4 active save stop-all status-all labs cluster-firewall cluster-join
+        use-t4 use-l4 use-a100 use-h100 active save stop-all status-all bill-check guard labs cluster-firewall cluster-join
 
 help: ## show this help
 	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | \
@@ -95,19 +95,23 @@ use-l4: ## switch active machine -> L4 (asu-l4). Then: make up | down | tunnel
 use-a100: ## switch active machine -> A100 (asu-a100, Singapore, 2x A100 SXM4 NVLink). Then: make up | down
 	@test -f .env.a100 || { echo "no .env.a100 -- create it first (cp .env .env.a100; set GCP_VM_NAME=asu-a100, GCP_ZONE=asia-southeast1-b, LAB=a100; clear VAULT_* + TARGET_HOST)"; exit 1; }
 	@cp .env.a100 .env && echo ">>> active = A100 (asu-a100) -- MOST EXPENSIVE BOX (~\$$2-3/hr Spot). 'make down' when idle."
+use-h100: ## switch the active machine to the H100 (asu-h100) -- THE most expensive box
+	@test -f .env.h100 || { echo "no .env.h100 -- create it first (cp .env .env.h100; set GCP_VM_NAME=asu-h100, GCP_ZONE=asia-southeast1-b, LAB=h100, LAB_HOURLY_USD=7; clear VAULT_* + TARGET_HOST)"; exit 1; }
+	@cp .env.h100 .env && echo ">>> active = H100 (asu-h100) -- ~\$$7/hr Spot, 2x H100 80GB. 'make down' the MOMENT you stop working."
 active: ## show which machine .env currently targets
 	@echo "active LAB=$(LAB)  VM=$(GCP_VM_NAME)  zone=$(GCP_ZONE)"
 save: ## persist the active .env back to its per-machine source (.env.$(LAB)) -- run after `up` mints Vault creds
 	@test -n "$(LAB)" || { echo "no LAB= in .env; add LAB=t4 or LAB=l4 so save knows the target file"; exit 1; }
 	@cp .env .env.$(LAB) && echo ">>> saved active .env -> .env.$(LAB) (Vault creds + coords persisted for next start)"
 labs: ## list the per-machine env files present
-	@for f in .env.t4 .env.l4; do [ -f $$f ] && echo "  $$f: $$(sed -nE 's/^GCP_VM_NAME=//p' $$f) @ $$(sed -nE 's/^GCP_ZONE=//p' $$f)"; done
+	@for f in .env.*; do [ -f $$f ] && grep -qE '^GCP_VM_NAME=[^[:space:]#]' $$f && echo "  $$f: $$(sed -nE 's/^GCP_VM_NAME=//p' $$f) @ $$(sed -nE 's/^GCP_ZONE=//p' $$f)"; done
 stop-all: ## END OF SESSION: stop EVERY lab VM (billing stops; disks + clusters persist)
 	@# Iterates every .env.* that names a VM -- so a newly added machine can NEVER be missed by the bill guard.
-	@for f in .env.*; do \
+	@bad=0; for f in .env.*; do \
 	  [ -f "$$f" ] && grep -qE '^GCP_PROJECT=[^[:space:]#]' "$$f" && grep -qE '^GCP_VM_NAME=[^[:space:]#]' "$$f" || continue; \
-	  echo ">>> stopping ($$f):"; ENV_FILE=$$f bin/vm.sh stop || true; \
-	done
+	  echo ">>> stopping ($$f):"; ENV_FILE=$$f bin/vm.sh stop || { echo "!!! FAILED: $$f"; bad=1; }; \
+	done; \
+	if [ $$bad -ne 0 ]; then echo ">>> ONE OR MORE VMs DID NOT STOP AND ARE STILL BILLING. Fix them now."; exit 1; fi
 	@echo ">>> all lab VMs stopped. Disks persist; Flux + Vault recover on next 'make up'."
 status-all: ## status + IP of EVERY lab VM
 	@for f in .env.*; do \
@@ -121,6 +125,15 @@ bill-check: ## HARD CHECK: fail loudly if ANY lab VM is still RUNNING (use befor
 	  case "$$s" in *RUNNING*) echo "!!! STILL BILLING: $$s"; bad=1 ;; *) echo "ok: $$s" ;; esac; \
 	done; \
 	[ $$bad -eq 0 ] && echo ">>> clean: nothing is billing." || { echo ">>> run 'make stop-all' NOW"; exit 1; }
+
+guard: ## assert EVERY lab VM has its nightly auto-stop policy attached (the forget-proof backstop)
+	@bad=0; for f in .env.*; do \
+	  [ -f "$$f" ] && grep -qE '^GCP_PROJECT=[^[:space:]#]' "$$f" && grep -qE '^GCP_VM_NAME=[^[:space:]#]' "$$f" || continue; \
+	  s=$$(ENV_FILE=$$f bin/vm.sh status 2>/dev/null); \
+	  case "$$s" in *"autostop: yes"*) echo "ok:   $$s" ;; *) echo "MISSING autostop: $$s"; bad=1 ;; esac; \
+	done; \
+	if [ $$bad -ne 0 ]; then echo ">>> run: ENV_FILE=.env.<lab> bin/vm.sh autostop"; exit 1; fi; \
+	echo ">>> every lab VM has a nightly auto-stop."
 
 # ── Multi-node cluster (T4 server + L4 agent, ONE k3s) ──
 cluster-firewall: ## create the GCP firewall rule for k3s node-to-node traffic (6443/10250/8472; idempotent)
