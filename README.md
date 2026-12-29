@@ -4,6 +4,11 @@ GPU reliability engineering at homelab scale. One GPU, the full inference stack,
 
 **M0 shipped · M2 shipped · M3 active** -- live status at [75asu.github.io/frit](https://75asu.github.io/frit)
 
+<p align="center">
+  <a href="docs/demo/frit-demo.mp4"><img alt="Scrolling through two benchmark reports for deepseek-r1-7b on an L4 GPU" src="docs/demo/frit-preview.webp" width="800"></a><br>
+  <sub>Saved load test results for one 7B model on an L4 GPU, first at 16-bit and then at 4-bit precision. <a href="docs/demo/frit-demo.mp4">Watch the full video</a>.</sub>
+</p>
+
 ---
 
 ## What it is
