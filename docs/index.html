@@ -83,6 +83,10 @@
     footer a { color:var(--text2); text-decoration:none; } footer a:hover { color:var(--acc); }
     footer .sep { color:var(--text3); margin:0 10px; }
 
+    .demo { max-width:900px; }
+    .demo video { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; border:1px solid var(--border); border-radius:6px; background:var(--panel); }
+    .demo figcaption a { color:var(--acc); }
+    .demo figcaption { margin-top:12px; font-size:14px; line-height:1.6; color:var(--text); }
     @media (max-width:640px){ .tabs{gap:14px} }
   </style>
 </head>
@@ -108,6 +112,14 @@
         GPU reliability engineering at homelab scale. Running the full inference stack with real SLOs,
         load tests, and chaos, <span class="acc">practicing the patterns that hold at 1000</span>.
       </p>
+    </section>
+
+    <section class="block">
+      <div class="lbl">demo</div>
+      <figure class="demo">
+        <video controls muted playsinline preload="none" width="1280" height="800" poster="demo/frit-demo.webp" src="demo/frit-demo.mp4" aria-label="frit demo, no sound. Saved load test results for one 7B model on an L4 GPU, first at 16-bit and then at 4-bit precision."></video>
+        <figcaption>Saved load test results for one 7B model on an L4 GPU, first at 16-bit and then at 4-bit precision. <a href="bench/">See every run</a>.</figcaption>
+      </figure>
     </section>
 
     <section class="block">
